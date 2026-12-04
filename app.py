@@ -14,10 +14,12 @@ from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog,
     QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit, QMainWindow,
     QMessageBox, QPushButton, QPlainTextEdit, QStackedWidget, QTableWidget,
-    QTableWidgetItem, QVBoxLayout, QWidget, QHeaderView
+    QTableWidgetItem, QVBoxLayout, QWidget, QHeaderView, QTextBrowser
 )
 
 from core import format_bytes, parse_arp_neighbors
+from awareness import AwarenessPortal, build_training_email, send_to_local_mail_sink
+from security_lab import (audit_private_web_url, password_strength, scan_private_tcp_ports, toy_dictionary_demo)
 
 
 APP_NAME = "Lab WiFi Manager Pro"
@@ -109,6 +111,7 @@ class MainWindow(QMainWindow):
         self.last_tick = time.monotonic()
         self.capture_etl = None
         self.capture_active = False
+        self.awareness_portal = None
         self.setWindowTitle(APP_NAME)
         self.resize(1240, 790)
         self.setMinimumSize(1000, 650)
@@ -162,6 +165,7 @@ class MainWindow(QMainWindow):
             ("Connected Devices", self.page_devices),
             ("Traffic Analyzer", self.page_traffic),
             ("Packet Analysis", self.page_packets),
+            ("Research Lab", self.page_research_lab),
             ("Access Control", self.page_policies),
             ("Web Redirect", self.page_redirect),
             ("Settings", self.page_settings),
@@ -309,6 +313,204 @@ class MainWindow(QMainWindow):
         warning.setWordWrap(True)
         layout.addWidget(warning)
         return page
+
+    def page_research_lab(self):
+        page, layout = self.make_page(
+            "Security Research Lab",
+            "許可されたプライベート検証環境向けの低負荷スキャン、Web設定監査、パスワード強度確認、人的要因訓練です。外部サイト・他人の認証情報は対象にしません。"
+        )
+
+        scan_title = QLabel("Private Network Port Check")
+        scan_title.setObjectName("Section")
+        layout.addWidget(scan_title)
+        scan_row = QHBoxLayout()
+        self.scan_target = QLineEdit("127.0.0.1")
+        self.scan_target.setPlaceholderText("プライベートIP / 127.0.0.1")
+        scan_button = QPushButton("最大24ポートを検査")
+        scan_button.clicked.connect(self.run_private_scan)
+        scan_row.addWidget(self.scan_target)
+        scan_row.addWidget(scan_button)
+        layout.addLayout(scan_row)
+        self.scan_output = QPlainTextEdit()
+        self.scan_output.setReadOnly(True)
+        self.scan_output.setMaximumHeight(120)
+        layout.addWidget(self.scan_output)
+
+        web_title = QLabel("Private Web Security Header Audit")
+        web_title.setObjectName("Section")
+        layout.addWidget(web_title)
+        web_row = QHBoxLayout()
+        self.web_audit_url = QLineEdit("http://127.0.0.1:8000/")
+        web_button = QPushButton("HTTPヘッダーを検査")
+        web_button.clicked.connect(self.run_web_audit)
+        web_row.addWidget(self.web_audit_url)
+        web_row.addWidget(web_button)
+        layout.addLayout(web_row)
+        self.web_audit_output = QPlainTextEdit()
+        self.web_audit_output.setReadOnly(True)
+        self.web_audit_output.setMaximumHeight(150)
+        layout.addWidget(self.web_audit_output)
+
+        password_title = QLabel("Password Strength / Dictionary Demonstration")
+        password_title.setObjectName("Section")
+        layout.addWidget(password_title)
+        password_row = QHBoxLayout()
+        self.password_entry = QLineEdit()
+        self.password_entry.setEchoMode(QLineEdit.EchoMode.Password)
+        self.password_entry.setPlaceholderText("テスト用文字列（入力は保存されません）")
+        password_button = QPushButton("強度を確認")
+        password_button.clicked.connect(self.run_password_audit)
+        password_row.addWidget(self.password_entry)
+        password_row.addWidget(password_button)
+        layout.addLayout(password_row)
+        self.password_output = QPlainTextEdit()
+        self.password_output.setReadOnly(True)
+        self.password_output.setMaximumHeight(100)
+        layout.addWidget(self.password_output)
+
+        awareness_title = QLabel("Human-factor Awareness Simulation")
+        awareness_title.setObjectName("Section")
+        layout.addWidget(awareness_title)
+        awareness_note = QLabel(
+            "ローカルホスト限定の訓練ページを生成します。パスワード欄・認証情報収集はありません。"
+            "メールは.eml書き出し、またはlocalhost:1025のメール受信テストサーバーにのみ送信できます。"
+        )
+        awareness_note.setObjectName("Muted")
+        awareness_note.setWordWrap(True)
+        layout.addWidget(awareness_note)
+        email_row = QHBoxLayout()
+        self.awareness_recipient = QLineEdit("trainee@example.test")
+        self.awareness_recipient.setPlaceholderText("訓練用宛先")
+        start_portal = QPushButton("ローカル訓練サイト開始")
+        start_portal.clicked.connect(self.start_awareness_portal)
+        stop_portal = QPushButton("停止")
+        stop_portal.clicked.connect(self.stop_awareness_portal)
+        email_row.addWidget(self.awareness_recipient)
+        email_row.addWidget(start_portal)
+        email_row.addWidget(stop_portal)
+        layout.addLayout(email_row)
+        self.awareness_url_label = QLabel("訓練サイト: 停止中")
+        self.awareness_url_label.setObjectName("Muted")
+        layout.addWidget(self.awareness_url_label)
+        email_buttons = QHBoxLayout()
+        export_email = QPushButton(".emlを保存")
+        export_email.clicked.connect(self.export_awareness_email)
+        send_email = QPushButton("localhostメール受信箱へテスト送信")
+        send_email.clicked.connect(self.send_awareness_email)
+        email_buttons.addWidget(export_email)
+        email_buttons.addWidget(send_email)
+        layout.addLayout(email_buttons)
+        self.awareness_preview = QTextBrowser()
+        self.awareness_preview.setMaximumHeight(125)
+        self.awareness_preview.setHtml(
+            "<h3>セキュリティ意識訓練ページのプレビュー</h3>"
+            "<p>リンク先・送信元・緊急性をあおる表現を確認する練習用です。</p>"
+            "<p><b>実際のパスワードや秘密情報は入力・送信しません。</b></p>"
+        )
+        layout.addWidget(self.awareness_preview)
+        layout.addStretch(1)
+        return page
+
+    def run_private_scan(self):
+        try:
+            rows = scan_private_tcp_ports(self.scan_target.text())
+            lines = [f"対象: {self.scan_target.text().strip()}", f"結果: {len(rows)} ポート", ""]
+            lines.extend(f"{row['port']}/tcp  {row['state']}" for row in rows)
+            self.scan_output.setPlainText("\n".join(lines))
+            log_event("private_scan", f"Scanned private target {self.scan_target.text().strip()} ({len(rows)} ports)")
+        except Exception as exc:
+            QMessageBox.warning(self, APP_NAME, str(exc))
+
+    def run_web_audit(self):
+        try:
+            result = audit_private_web_url(self.web_audit_url.text())
+            lines = [f"HTTP status: {result.get('status')}",
+                     f"Final URL: {result.get('final_url')}", "Security headers:"]
+            for name, value in result.get("security_headers", {}).items():
+                lines.append(f"  {name}: {value}")
+            lines.append(f"Response bytes sampled: {result.get('body_bytes_read', 0)}")
+            self.web_audit_output.setPlainText("\n".join(lines))
+            log_event("web_audit", f"Audited private endpoint {self.web_audit_url.text().strip()}")
+        except Exception as exc:
+            self.web_audit_output.setPlainText(f"検査できませんでした: {exc}")
+
+    def run_password_audit(self):
+        secret = self.password_entry.text()
+        if not secret:
+            QMessageBox.information(self, APP_NAME, "テスト用文字列を入力してください。")
+            return
+        try:
+            result = password_strength(secret)
+            demo = toy_dictionary_demo(secret)
+            lines = [
+                f"強度評価: {result['label']} ({result['score']}/4)",
+                *[f"・{item}" for item in result["issues"]],
+                "",
+                "固定デモ辞書との照合:",
+                f"試行数: {demo['attempts']}",
+                f"一致: {'あり（訓練用候補）' if demo['matched'] else 'なし'}",
+                demo["note"],
+                "",
+                "入力文字列は保存・ログ記録していません。実ハッシュファイルやログイン先への総当たりは行いません。"
+            ]
+            self.password_output.setPlainText("\n".join(lines))
+            self.password_entry.clear()
+        except Exception as exc:
+            QMessageBox.warning(self, APP_NAME, str(exc))
+
+    def start_awareness_portal(self):
+        try:
+            if self.awareness_portal:
+                self.awareness_portal.stop()
+            self.awareness_portal = AwarenessPortal(log_event)
+            url = self.awareness_portal.start()
+            self.awareness_url_label.setText("訓練サイト: " + url)
+            self.awareness_preview.setHtml(
+                "<h3>アカウント通知を確認してください</h3>"
+                "<p>これは人的要因に関する訓練用デモです。</p>"
+                "<p>送信元・リンク先・緊急性をあおる表現を見分ける練習です。</p>"
+                "<p><b>認証情報の入力欄はありません。</b></p>"
+            )
+        except Exception as exc:
+            QMessageBox.critical(self, APP_NAME, f"訓練サイトを開始できません: {exc}")
+
+    def stop_awareness_portal(self):
+        if self.awareness_portal:
+            self.awareness_portal.stop()
+            self.awareness_portal = None
+        self.awareness_url_label.setText("訓練サイト: 停止中")
+
+    def _build_awareness_email(self):
+        if not self.awareness_portal or not self.awareness_portal.url:
+            raise RuntimeError("先にローカル訓練サイトを開始してください。")
+        return build_training_email(self.awareness_recipient.text().strip(), self.awareness_portal.url)
+
+    def export_awareness_email(self):
+        try:
+            message = self._build_awareness_email()
+            path, _ = QFileDialog.getSaveFileName(
+                self, "訓練メールを保存", str(Path.home() / "awareness-training.eml"),
+                "Email message (*.eml)"
+            )
+            if path:
+                Path(path).write_bytes(message.as_bytes())
+                QMessageBox.information(self, APP_NAME, "訓練メールを.eml形式で保存しました。")
+        except Exception as exc:
+            QMessageBox.warning(self, APP_NAME, str(exc))
+
+    def send_awareness_email(self):
+        try:
+            message = self._build_awareness_email()
+            send_to_local_mail_sink(message, "127.0.0.1", 1025)
+            QMessageBox.information(
+                self, APP_NAME,
+                "localhost:1025のテスト用SMTPサーバーへ送信しました。外部メールサーバーには送信していません。"
+            )
+        except Exception as exc:
+            QMessageBox.warning(
+                self, APP_NAME,
+                f"ローカルメール受信箱への送信に失敗しました。MailHog等のlocalhost:1025受信サーバーを起動してください。\n{exc}"
+            )
 
     def page_redirect(self):
         page, layout = self.make_page(
@@ -597,7 +799,32 @@ class MainWindow(QMainWindow):
         return "\n".join(lines)
 
 
+    def closeEvent(self, event):
+        try:
+            if self.awareness_portal:
+                self.awareness_portal.stop()
+        finally:
+            event.accept()
+
+
+def run_smoke_test():
+    from core import format_bytes, quota_exceeded
+    from security_lab import password_strength, toy_dictionary_demo, require_private_ip
+    from awareness import build_training_email
+
+    assert format_bytes(1024) == "1.0 KB"
+    assert quota_exceeded(1024 * 1024, 1)
+    assert password_strength("password")["score"] < 4
+    assert toy_dictionary_demo("password")["matched"]
+    assert require_private_ip("127.0.0.1") == "127.0.0.1"
+    msg = build_training_email("ci@example.test", "http://127.0.0.1:12345/demo")
+    assert msg["X-Lab-Training"] == "authorized-awareness-exercise"
+
+
 def main():
+    if "--smoke-test" in sys.argv:
+        run_smoke_test()
+        return 0
     app = QApplication(sys.argv)
     window = MainWindow()
     window.show()
