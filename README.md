@@ -1,42 +1,53 @@
 # Lab WiFi Manager Pro
 
-Windows 11向けのローカルネットワーク管理・セキュリティ診断デスクトップアプリです。
+Windows 11向けのローカルネットワーク管理・セキュリティ研究デスクトップアプリです。
 
-## 方針
-- PCへのPython手動インストール不要。GitHub Actions（Windows runner）でEXEをビルドします。
-- Linux、Nmap、別ブラウザは必須にしません。
-- 設定・イベント・端末別ポリシーはローカルSQLiteに保存します。
-- 自分が管理するネットワークと、検査許可を得た端末だけを対象にします。
+## Windows EXEのダウンロード
+1. GitHubリポジトリの **Actions** を開きます。
+2. **Build Windows EXE** の最新成功実行を選択します。
+3. **Artifacts** の `LabWiFiManager-Windows-EXE` をクリックします。
+4. ZIPを展開して `LabWiFiManager.exe` を起動します。
 
-## 現在の実装範囲（初期プレビュー）
-- Windowsネットワークアダプターとホスト通信量の表示
-- WindowsのARP近隣キャッシュ表示（LAN内の全接続端末一覧であるとは限りません）
-- PktMonを使ったパケットキャプチャ開始・停止・PCAPNG変換（管理者権限が必要）
-- PCAP/PCAPNGのオフライン解析（DNS問い合わせ、平文HTTPリクエスト、IP/ポート）
-- 端末別の速度・通信量上限・BAN希望設定のローカル保存
-- イベント・設定のSQLite保存
+利用者PCにPython、Linux、Nmapをインストールする必要はありません。PythonとPyInstallerはGitHub ActionsのWindowsビルド環境だけで使用します。
 
-## Windows側の重要な制約
-Windows 11のMobile Hotspotは、任意のWi-Fiアダプターに対して「クライアントごとの帯域制限」「クライアントごとの通信量到達時の強制遮断」「確実なクライアントBAN」を共通の標準コマンドだけで提供するものではありません。このプレビューでは各端末のポリシー値を保存しますが、ルーター/AP側の対応バックエンドがない状態で強制適用済みとは表示しません。
+## 実装済み
+- PySide6によるWindowsデスクトップGUI（ダークテーマ）
+- ネットワークアダプター・Windows WLANインターフェース情報
+- ホストPC自身の送受信量と速度
+- Windows ARP近隣キャッシュ表示
+- PktMonによるパケットキャプチャ開始・停止とPCAPNG変換（管理者権限が必要）
+- PCAP/PCAPNGのDNS問い合わせ、平文HTTP URL、IP/ポート情報のオフライン解析
+- SQLiteによるイベント・端末別ポリシー保存
+- プライベートIP/localhostに限定した低負荷TCPポート確認（最大32ポート）
+- プライベート検証サイトのHTTPセキュリティヘッダー監査（リダイレクト追跡なし、TLS証明書検証あり）
+- パスワード強度チェック（入力値は保存・ログ記録しない）
+- 固定デモ候補のみを使った辞書照合学習（外部ハッシュの取り込み・アカウントへの試行は不可）
+- localhost限定の人的要因訓練ページ、訓練メールのEML出力、localhost:1025メール受信箱へのテスト送信
+- GitHub Actionsでのユニットテスト、PyInstaller EXE作成、凍結EXEスモークテスト
 
-パケット観測点、ICS/NAT、ドライバーによっては、キャプチャから端末ごとの通信量を正しく分離できません。測定できない場合は不明として扱います。
+## まだ未実装・制約
+- Windows Mobile Hotspotの起動・停止とクライアント管理APIへの完全接続
+- 端末別の帯域制限・通信量超過時の遮断・BANの実際の強制適用
+- ネットワーク全体のCaptive Portal/HTTP転送
+- リアルタイムの端末別通信量
+- Evil Twin/ARP/DNS異常の高度な検知エンジン
+- SMTP外部送信。訓練メールはEML出力またはlocalhost SMTPテストサーバーのみ
+- John the Ripperのような任意ハッシュの総当たり・辞書攻撃やログイン先への総当たり
 
-## URLと入力文字の扱い
-- DNS問い合わせで見えたドメインを表示できます。
-- 平文HTTPで観測できたHostとリクエストパスを表示できます。
-- HTTPSでは通常、ページ本文・入力内容・完全なURLパスは取得できません。TLS接続先メタデータも環境によって見えないことがあります。
-- 他人の端末や他アプリのキー入力を記録するキーロガー機能は実装しません。
-- 入力データを検証する場合は、自作テストページ上で利用者が明示的に送信したテストフォーム値だけを扱う方式にします。
+端末別の速度制限・通信量上限・BAN値は現時点ではポリシーとしてSQLiteに保存するだけで、汎用Windows Mobile Hotspotで適用済みとは表示しません。ルーター/AP側に制御APIがある場合は、対応するバックエンドを別途実装する必要があります。
 
-## リダイレクト
-ネットワーク全体のCaptive Portal/リダイレクトは、DHCP/DNS/ルーティングとWindows Hotspot/ICSの構成に依存します。第三者のHTTPS通信を偽装・改ざんせず、管理下のドメインまたは検証用HTTPサイトで実装します。現プレビューでは実際のネットワーク転送を有効化していません。
+## HTTPSとプライバシー
+- DNS問い合わせで観測できたドメイン、平文HTTPのHostとリクエストパスを表示します。
+- HTTPSの暗号化された本文、フォーム内容、完全なURLパスは通常取得できません。TLSメタデータの可視性も環境依存です。
+- 他人の入力文字を盗み取るキーロガーや認証情報収集機能はありません。
+- 訓練ページは127.0.0.1にのみバインドし、実際のパスワードを受け取りません。
+- Web監査とポート確認はプライベートIP/localhostに限定します。
 
-## EXEの取得
-GitHubのActionsで Build Windows EXE が成功すると、LabWiFiManager Windows EXEをArtifactsから取得できます。GitHub Actions上でビルドするため、利用者PCにPythonは不要です。
-
-## 開発
+## Windowsでの開発者向け実行
 ~~~powershell
 python -m pip install -r requirements.txt
 python app.py
+python -m pytest -q
 ~~~
-開発者向けの実行手順です。利用者はActionsで生成されたEXEを使います。
+
+利用者はActionsで生成されたEXEだけを使えます。
