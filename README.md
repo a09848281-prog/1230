@@ -54,3 +54,5 @@ python -m pytest -q
 
 ## CIのテスト設定
 `pytest.ini` でリポジトリ直下をPython import pathに設定し、Windows runnerでユニットテスト後にEXEを生成・起動確認します。
+
+Final Windows CI check: ensure the current main-branch source passes all regression tests, EXE packaging, and frozen executable smoke test.
