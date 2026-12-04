@@ -11,7 +11,7 @@ def test_invalid_arp_rows_are_ignored():
     192.168.1.4 ff-ff-ff-ff-ff-ff static
     192.168.1.5 02-aa-bb-cc-dd-ee dynamic
     """)
-    assert rows == [{"ip": "192.168.1.5", "mac": "02:aa:bb:cc:dd:ee:ff"}]
+    assert rows == [{"ip": "192.168.1.5", "mac": "02:aa:bb:cc:dd:ee"}]
 
 
 def test_byte_format_and_quota_boundaries():
