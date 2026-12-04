@@ -51,3 +51,6 @@ python -m pytest -q
 ~~~
 
 利用者はActionsで生成されたEXEだけを使えます。
+
+## CIのテスト設定
+`pytest.ini` でリポジトリ直下をPython import pathに設定し、Windows runnerでユニットテスト後にEXEを生成・起動確認します。
