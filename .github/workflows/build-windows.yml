@@ -11,31 +11,48 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
 
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
+          python -m pip install -r requirements.txt
 
-      - name: Run tests
-        run: |
-          python -m compileall -q .
-          pytest -q
+      - name: Compile source
+        run: python -m compileall -q app.py core.py awareness.py security_lab.py
 
-      - name: Build EXE
+      - name: Run unit tests
+        run: python -m pytest -q
+
+      - name: Build standalone EXE
         run: |
           pyinstaller --noconfirm --clean --onefile --windowed --name LabWiFiManager --collect-all scapy app.py
 
-      - name: Upload EXE artifact
+      - name: Smoke test frozen EXE
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path "dist\LabWiFiManager.exe").Path
+          $process = Start-Process -FilePath $exe -ArgumentList "--smoke-test" -Wait -PassThru
+          if ($process.ExitCode -ne 0) {
+            throw "Frozen EXE smoke test failed with exit code $($process.ExitCode)"
+          }
+          $size = (Get-Item $exe).Length
+          if ($size -lt 1000000) {
+            throw "EXE seems too small ($size bytes)"
+          }
+          Write-Host "Smoke test passed. EXE size: $size bytes"
+
+      - name: Upload Windows EXE
         uses: actions/upload-artifact@v4
         with:
           name: LabWiFiManager-Windows-EXE
