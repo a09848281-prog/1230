@@ -118,8 +118,17 @@ def audit_private_web_url(url: str, timeout: float = 4.0) -> dict:
             raise ValueError("外部公開サイトへのスキャンは無効です。プライベート検証サイトを指定してください。")
     request = urllib.request.Request(url, headers={"User-Agent": "LabWiFiManager-LocalAudit/1.0"})
     context = ssl.create_default_context()
+
+    class NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, headers, newurl):
+            return None
+
+    opener = urllib.request.build_opener(
+        NoRedirect,
+        urllib.request.HTTPSHandler(context=context),
+    )
     try:
-        with urllib.request.urlopen(request, timeout=timeout, context=context) as response:
+        with opener.open(request, timeout=timeout) as response:
             headers = {k.lower(): v for k, v in response.headers.items()}
             return {
                 "status": response.status,
@@ -134,5 +143,10 @@ def audit_private_web_url(url: str, timeout: float = 4.0) -> dict:
                 "body_bytes_read": len(response.read(4096)),
             }
     except urllib.error.HTTPError as exc:
-        return {"status": exc.code, "final_url": exc.geturl(), "headers": dict(exc.headers.items()),
-                "security_headers": {}, "body_bytes_read": 0}
+        return {
+            "status": exc.code,
+            "final_url": exc.geturl(),
+            "headers": {k.lower(): v for k, v in exc.headers.items()},
+            "security_headers": {},
+            "body_bytes_read": 0,
+        }
