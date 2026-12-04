@@ -588,12 +588,21 @@ class MainWindow(QMainWindow):
                 f"{a['name']}\n  IPv4: {a['ip']}\n  Netmask: {a['netmask']}\n"
                 f"  状態: {'Up' if a['up'] else 'Down'}\n  Link speed: {a['speed']} Mbps\n"
             )
-        try:
-            result = run_command(["netsh", "wlan", "show", "interfaces"], timeout=10)
-            output = (result.stdout or b"").decode(errors="replace")
-            lines.extend(["", "netsh WLAN interfaces:", output[:7000]])
-        except Exception as exc:
-            lines.append(f"\nnetsh取得エラー: {exc}")
+        commands = [
+            ("WLAN interfaces", ["netsh", "wlan", "show", "interfaces"]),
+            ("WLAN driver capabilities", ["netsh", "wlan", "show", "drivers"]),
+            ("Nearby access points (SSID/BSSID/signal/security)", ["netsh", "wlan", "show", "networks", "mode=bssid"]),
+        ]
+        for label, command in commands:
+            try:
+                result = run_command(command, timeout=12)
+                output = (result.stdout or b"").decode(errors="replace")
+                error = (result.stderr or b"").decode(errors="replace")
+                lines.extend(["", f"{label}:", output[:9000] or error[:2000] or "(no output)"])
+                if result.returncode != 0:
+                    lines.append(f"終了コード: {result.returncode}")
+            except Exception as exc:
+                lines.append(f"\\n{label} 取得エラー: {exc}")
         lines.extend([
             "",
             "Mobile Hotspotの制御状態: このプレビューではWinRT Tethering API未接続のため未判定。",
@@ -632,6 +641,9 @@ class MainWindow(QMainWindow):
             ipaddress.IPv4Address(ip)
         except ValueError:
             QMessageBox.warning(self, APP_NAME, "正しいIPv4アドレスではありません。")
+            return
+        if not (ipaddress.IPv4Address(ip).is_private or ipaddress.IPv4Address(ip).is_loopback):
+            QMessageBox.warning(self, APP_NAME, "端末ポリシーはプライベートIPまたはlocalhostだけ登録できます。")
             return
         values = (
             ip, self.down_limit.value(), self.up_limit.value(),
@@ -789,12 +801,17 @@ class MainWindow(QMainWindow):
         lines.extend(f"  {name}" for name in sorted(dns_names)[:300] or ["（検出なし）"])
         lines.extend(["", "平文HTTP URL（リクエスト行とHostが取得できたもの）:"])
         lines.extend(f"  {url}" for url in sorted(http_urls)[:300] or ["（検出なし）"])
+        for name in sorted(dns_names):
+            log_event("dns_query", name)
+        for url in sorted(http_urls):
+            log_event("http_url", url)
         lines.extend([
             "",
             "通信エンドポイント例:",
             *[f"  {item}" for item in sorted(endpoints)[:100]],
             "",
-            "制約: HTTPSのURLパス・本文・フォーム入力は表示しません。DNSやTLS情報も暗号化方式、ECH、観測点などにより欠落します。"
+            "観測したDNS問い合わせ・平文HTTP URLはローカルSQLiteのイベント履歴に保存しました。",
+            "制約: HTTPSのURLパス・本文・フォーム入力は表示・保存しません。DNSやTLS情報も暗号化方式、ECH、観測点などにより欠落します。"
         ])
         return "\n".join(lines)
 
