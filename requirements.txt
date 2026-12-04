@@ -1,0 +1,5 @@
+PySide6>=6.8,<7
+psutil>=6.0,<8
+scapy>=2.6,<3
+pyinstaller>=6.10,<7
+pytest>=8,<9
